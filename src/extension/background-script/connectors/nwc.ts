@@ -41,6 +41,17 @@ interface TlvRecord {
   value: string;
 }
 
+function getHistoryState(
+  state: string | undefined,
+  outgoing: boolean
+): ConnectorTransaction["state"] {
+  // Hub can return "expired" on the wire, although the SDK type omits it.
+  if (outgoing && state === "expired") return "failed";
+  if (state === "settled" || state === "pending" || state === "failed") {
+    return state;
+  }
+}
+
 class NWCConnector implements Connector {
   config: Config;
   nwc: NWCClient;
@@ -109,10 +120,10 @@ class NWCConnector implements Connector {
             custom_records: this.tlvToCustomRecords(
               transaction.metadata?.["tlv_records"] as TLVRecord[] | undefined
             ),
-            state: transaction.state as Exclude<
-              typeof transaction.state,
-              "accepted"
-            >, // TODO: add support to display accepted HOLD payments
+            state: getHistoryState(
+              transaction.state,
+              transaction.type === "outgoing"
+            ),
             metadata: transaction.metadata,
           })
         );
