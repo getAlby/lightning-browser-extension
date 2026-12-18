@@ -8,6 +8,7 @@ jest.mock("~/extension/background-script/state");
 const mockState = {
   currentAccountId: "8b7f1dc6-ab87-4c6c-bca5-19fa8632731e",
   getConnector: jest.fn,
+  unloadConnector: jest.fn(),
   saveToStorage: jest.fn,
   accounts: {
     "8b7f1dc6-ab87-4c6c-bca5-19fa8632731e": {

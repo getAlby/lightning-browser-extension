@@ -8,6 +8,7 @@ jest.mock("~/extension/background-script/state");
 const defaultMockState = {
   currentAccountId: "8b7f1dc6-ab87-4c6c-bca5-19fa8632731e",
   saveToStorage: jest.fn,
+  unloadConnector: jest.fn(),
   accounts: {
     "8b7f1dc6-ab87-4c6c-bca5-19fa8632731e": {
       config:
@@ -49,8 +50,14 @@ describe("remove account", () => {
       data: { removed: "8b7f1dc6-ab87-4c6c-bca5-19fa8632731e" },
     });
 
+    expect(mockState.unloadConnector).toHaveBeenCalledTimes(1);
     expect(spy).toHaveBeenNthCalledWith(2, {
       currentAccountId: "d892e2d7-ac72-49b7-94c2-9fa024c5c1d3",
+      account: null,
+      nostr: null,
+      liquid: null,
+      mnemonic: null,
+      bitcoin: null,
     });
 
     expect(spy).toHaveBeenCalledTimes(2);
@@ -74,6 +81,7 @@ describe("remove account", () => {
     });
 
     expect(spy).toHaveBeenCalledTimes(1);
+    expect(mockState.unloadConnector).not.toHaveBeenCalled();
   });
 
   test("account is being removed if test-connection fails during on-boarding", async () => {
