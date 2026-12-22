@@ -5,6 +5,7 @@ import { create } from "zustand";
 import { decryptData } from "~/common/lib/crypto";
 import { DEFAULT_SETTINGS } from "~/common/settings";
 import { isManifestV3 } from "~/common/utils/mv3";
+import i18n from "~/i18n/i18nConfig";
 import Bitcoin from "~/extension/background-script/bitcoin";
 import { Migration } from "~/extension/background-script/migrations";
 import Mnemonic from "~/extension/background-script/mnemonic";
@@ -37,6 +38,7 @@ interface State {
   init: () => Promise<void>;
   isUnlocked: () => Promise<boolean>;
   lock: () => Promise<void>;
+  unloadConnector: () => Promise<void>;
   saveToStorage: () => Promise<void>;
   settings: SettingsStorage;
   reset: () => Promise<void>;
@@ -126,6 +128,16 @@ const state = create<State>((set, get) => ({
       const account = get().accounts[currentAccountId];
       const password = await get().password();
       if (!password) throw new Error("Password is not set");
+      // e.g. accounts still using a removed native (Tor companion) connector
+      if (
+        !Object.prototype.hasOwnProperty.call(connectors, account.connector)
+      ) {
+        throw new Error(
+          i18n.t("common:errors.unsupported_connector", {
+            connector: account.connector,
+          })
+        );
+      }
       const config = decryptData(account.config as string, password);
       const connector = new connectors[account.connector](account, config);
       await connector.init();
@@ -133,8 +145,28 @@ const state = create<State>((set, get) => ({
     })();
     set({ connector: connectorPromise });
 
-    const connector = await connectorPromise;
-    return connector;
+    try {
+      return await connectorPromise;
+    } catch (e) {
+      // do not memoize a failed connector: otherwise every later call (and
+      // switching to another account) would keep failing with the same error
+      if (get().connector === connectorPromise) {
+        set({ connector: null });
+      }
+      throw e;
+    }
+  },
+  unloadConnector: async () => {
+    const connectorPromise = get().connector;
+    set({ connector: null });
+    if (!connectorPromise) return;
+    try {
+      const connector = await connectorPromise;
+      await connector.unload();
+    } catch (e) {
+      // a connector that failed to initialize has nothing to unload
+      console.error("Failed to unload connector", e);
+    }
   },
   getLiquid: async () => {
     const currentLiquid = get().liquid;
@@ -223,12 +255,8 @@ const state = create<State>((set, get) => ({
     // Safari: extension popup is not a tab
     if (allTabIds.length) browser.tabs.remove(allTabIds);
 
-    if (get().connector) {
-      const connector = (await get().connector) as Connector;
-      await connector.unload();
-    }
+    await get().unloadConnector();
     set({
-      connector: null,
       account: null,
       liquid: null,
       nostr: null,
