@@ -8,11 +8,9 @@ const select = async (message: MessageAccountSelect) => {
   const account = currentState.accounts[accountId];
 
   if (account) {
-    if (currentState.connector) {
-      console.info("Unloading connector");
-      const connector = await currentState.connector;
-      await connector.unload();
-    }
+    // tolerates a connector that failed to initialize, so users can always
+    // switch away from a broken account
+    await currentState.unloadConnector();
 
     state.setState({
       account,
